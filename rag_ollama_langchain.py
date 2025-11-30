@@ -8,17 +8,52 @@ from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import RunnablePassthrough
+import ollama
 
 # ==================== CONFIG ====================
-DATA_FOLDER = "your_documents"          # ← change this to your folder path
+DATA_FOLDER = "book2"          # ← change this to your folder path
 CHROMA_PATH = "chroma_db"               # will be created automatically
 
 # Models (change if you want)
 LLM_MODEL = "llama3.2:3b"               # fast & good
 # LLM_MODEL = "llama3.1:8b"             # better quality
-EMBEDDING_MODEL = "mxbai-embed-large"   # best local embeddings 2025
+EMBEDDING_MODEL = "mxbai-embed-large:latest"   # best local embeddings 2025
+
+# Ollama server URL (default is localhost:11434, change if Ollama is on another PC)
+OLLAMA_BASE_URL = "http://192.168.0.206:11434"  # ← change to your Ollama server's IP, e.g., "http://192.168.1.100:11434"
 
 # ===============================================
+
+def test_ollama_connection():
+    """Test connection to Ollama server and check for required models."""
+    try:
+        client = ollama.Client(host=OLLAMA_BASE_URL)
+        models = client.list()
+        print("Ollama connection successful.")
+        # print(models)
+        
+        available_models = [m['model'] for m in models.get('models', [])]
+        print(f"Available models: {available_models}")
+        
+        missing_models = []
+        if LLM_MODEL not in available_models:
+            missing_models.append(LLM_MODEL)
+        if EMBEDDING_MODEL not in available_models:
+            missing_models.append(EMBEDDING_MODEL)
+        
+        if missing_models:
+            print(f"Warning: Required models not found: {missing_models}")
+            print("Please pull them using: ollama pull <model_name>")
+            exit(1)
+        else:
+            print("All required models are available.")
+            
+    except Exception as e:
+        print(f"Failed to connect to Ollama at {OLLAMA_BASE_URL}: {e}")
+        exit(1)
+
+# Test Ollama connection before proceeding
+test_ollama_connection()
 
 # 1. Load documents from folder (supports .txt, .pdf, .md, .docx, etc.)
 print("Loading documents...")
@@ -52,7 +87,7 @@ print(f"Created {len(chunks)} chunks")
 
 # 3. Create (or load) vector database with local Ollama embeddings
 print("Building vector store...")
-embeddings = OllamaEmbeddings(model=EMBEDDING_MODEL)
+embeddings = OllamaEmbeddings(model=EMBEDDING_MODEL, base_url=OLLAMA_BASE_URL)
 
 if os.path.exists(CHROMA_PATH) and len(os.listdir(CHROMA_PATH)) > 0:
     print("Loading existing vector DB...")
@@ -68,7 +103,7 @@ else:
 retriever = vectorstore.as_retriever(search_kwargs={"k": 6})
 
 # 4. LLM
-llm = ChatOllama(model=LLM_MODEL, temperature=0.7)
+llm = ChatOllama(model=LLM_MODEL, temperature=0.7, base_url=OLLAMA_BASE_URL)
 
 # 5. RAG prompt
 template = """You are an expert assistant. Answer the question based ONLY on the following context.
